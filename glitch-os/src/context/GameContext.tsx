@@ -80,6 +80,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             // Check Whitelist
             const safeEmail = user.email.replace(/\./g, ',');
+            console.log("Checking Whitelist for:", safeEmail); // Debug Log
             const whitelistRef = ref(db, `whitelist/${safeEmail}`);
             const snapshot = await get(whitelistRef);
 

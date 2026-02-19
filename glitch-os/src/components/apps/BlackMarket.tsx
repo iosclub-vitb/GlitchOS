@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useGame } from '../../context/GameContext';
 import { motion } from 'framer-motion';
-import { ShoppingBag, CreditCard, Box, QrCode } from 'lucide-react';
+import { ShoppingBag, CreditCard, Box, QrCode as QrIcon } from 'lucide-react';
+import QRCode from 'react-qr-code';
 
 export const BlackMarket: React.FC = () => {
     const { wallet, inventory, blueprint, updateWallet, addToInventory, assembleDevice, missionComplete, teamId } = useGame();
@@ -33,7 +34,7 @@ export const BlackMarket: React.FC = () => {
                 <h1 className="text-xl font-bold text-neon-green tracking-widest">BLACK MARKET</h1>
                 <div className="flex items-center gap-3">
                     <button onClick={() => setShowId(!showId)} className="text-neon-blue hover:text-white transition-colors">
-                        <QrCode size={24} />
+                        <QrIcon size={24} />
                     </button>
                     <div className="flex items-center gap-2 text-yellow-400 font-mono text-lg border-l border-gray-600 pl-3">
                         <CreditCard size={18} />
@@ -45,11 +46,21 @@ export const BlackMarket: React.FC = () => {
             {/* ID Overlay */}
             {showId && (
                 <div className="absolute inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-8 backdrop-blur-sm" onClick={() => setShowId(false)}>
-                    <div className="bg-white p-4 rounded-lg shadow-2xl transform scale-110">
-                        {/* QR Placeholder */}
-                        <div className="w-64 h-64 bg-black flex items-center justify-center text-white font-mono text-xs text-center border-4 border-black">
-                            [ QR CODE ]<br />
-                            {teamId}
+                    {/* QR Code */}
+                    <div className="bg-white p-2 rounded-lg shadow-2xl transform scale-110">
+                        <div className="border-4 border-black p-1">
+                            {teamId ? (
+                                <QRCode
+                                    value={teamId}
+                                    size={200}
+                                    fgColor="#000000"
+                                    bgColor="#FFFFFF"
+                                />
+                            ) : (
+                                <div className="w-[200px] h-[200px] bg-gray-200 flex items-center justify-center text-black font-bold">
+                                    NO ID
+                                </div>
+                            )}
                         </div>
                     </div>
                     <h2 className="text-neon-blue text-2xl font-bold mt-6 tracking-widest">{teamId}</h2>

@@ -1,0 +1,18 @@
+{
+  "projects": {
+    "default": "glitchos-17"
+  },
+  "targets": {
+    "glitchos-17": {
+      "hosting": {
+        "participant": [
+          "glitchos-17"
+        ],
+        "admin": [
+          "glitchos-17-admin"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

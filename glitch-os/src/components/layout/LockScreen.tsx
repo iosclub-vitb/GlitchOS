@@ -59,6 +59,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                     <span className="text-[17px] font-semibold tracking-wide text-white">
                         {time.toLocaleDateString('en-US', dateOptions)}
                     </span>
+                    <span className="text-[10px] text-white/50 ml-2 border border-white/20 px-1 rounded">v17.1</span>
                 </div>
 
                 {/* Massive Time Display */}
