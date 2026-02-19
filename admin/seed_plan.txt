@@ -1,0 +1,9 @@
+import { initializeApp } from 'firebase/app';
+import { getDatabase, ref, set } from 'firebase/database';
+import { firebaseConfig } from './src/services/firebase'; // Assuming I can import this, but likely need to inline config or use a separate file if node environment
+
+// Since I cannot easily run a node script that imports from src in this environment without complex setup, 
+// I will create a temporary React component that runs on mount to seed data, 
+// or I can just add a "Seed Data" button to AdminDashboard.
+
+// Let's go with AdminDashboard Button approach as it's cleaner and reusable.
