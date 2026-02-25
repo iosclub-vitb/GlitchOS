@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useGame } from '../context/GameContext';
-import { Shield, Unlock, MessageSquare, Activity, Coins, Box } from 'lucide-react';
+import { Unlock, MessageSquare, Activity, Coins, Box } from 'lucide-react';
 import { ref, onValue, set } from 'firebase/database';
 import { db } from '../services/firebase';
 
@@ -12,7 +12,7 @@ interface AdminTeam {
 }
 
 export const AdminDashboard: React.FC = () => {
-    const { phase, unlockPhase, addNotification } = useGame();
+    const { appStates, toggleApp, addNotification } = useGame();
     const [msgInput, setMsgInput] = useState('');
     const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
     const [teams, setTeams] = useState<Record<string, AdminTeam>>({});
@@ -20,10 +20,6 @@ export const AdminDashboard: React.FC = () => {
 
     // Trade Validation State
     const [mode, setMode] = useState<'bank' | 'trade' | 'register'>('register');
-    const [buyerId, setBuyerId] = useState<string | null>(null);
-    const [sellerId, setSellerId] = useState<string | null>(null);
-    const [tradeCash, setTradeCash] = useState(0);
-    const [tradeItem, setTradeItem] = useState<{ id: string, name: string, icon: string } | null>(null);
 
     // Registration State
     const [regTeamName, setRegTeamName] = useState('');
@@ -58,11 +54,13 @@ export const AdminDashboard: React.FC = () => {
         };
     }, []);
 
-    const phases = [
-        { id: 1, name: 'Phase 1: Black Market', icon: '💼' },
-        { id: 2, name: 'Phase 2: Decryption', icon: '🧩' },
-        { id: 3, name: 'Phase 3: Terminal', icon: '📟' },
-        { id: 4, name: 'Phase 4: Defense Grid', icon: '🛡️' },
+    const appsList = [
+        { id: 'market', name: 'Black Market', icon: '💼' },
+        { id: 'terminal', name: 'Terminal', icon: '📟' },
+        { id: 'defense', name: 'Defense Grid', icon: '🛡️' },
+        { id: 'darkweb', name: 'Dark Web', icon: '🛒' },
+        { id: 'cam', name: 'Camera', icon: '�' },
+        { id: 'bank', name: 'Bank Desk', icon: '🏦' },
     ];
 
     const handleSendNotification = (e: React.FormEvent) => {
@@ -71,6 +69,12 @@ export const AdminDashboard: React.FC = () => {
         addNotification(msgInput);
         setMsgInput('');
         alert('Notification Broadcasted');
+    };
+
+    const triggerMarketUpdate = (inflation: number, message: string) => {
+        set(ref(db, 'system/market/inflation'), inflation);
+        addNotification(message);
+        alert('Market State Updated & Notification Sent');
     };
 
     const handleRequestAction = (req: any, action: 'approve' | 'reject') => {
@@ -134,58 +138,77 @@ export const AdminDashboard: React.FC = () => {
 
 
 
+    // Bi-Directional Trade Validation State
+    const [teamA, setTeamA] = useState<string | null>(null);
+    const [teamB, setTeamB] = useState<string | null>(null);
+    const [offerACash, setOfferACash] = useState(0);
+    const [offerAItem, setOfferAItem] = useState<{ id: string, name: string, icon: string } | null>(null);
+    const [offerBCash, setOfferBCash] = useState(0);
+    const [offerBItem, setOfferBItem] = useState<{ id: string, name: string, icon: string } | null>(null);
+
     // ... existing useEffect ...
 
-    // Execute P2P Trade
+    // Execute Bi-Directional P2P Trade
     const executeTrade = () => {
-        if (!buyerId || !sellerId) return;
-        if (tradeCash <= 0 && !tradeItem) return;
+        if (!teamA || !teamB) return alert("Select both teams.");
+        if (teamA === teamB) return alert("Cannot trade with same team.");
 
-        // 1. Transfer Cash
-        if (tradeCash > 0) {
-            const buyerWallet = teams[buyerId]?.wallet || 0;
-            const sellerWallet = teams[sellerId]?.wallet || 0;
+        const aWallet = teams[teamA]?.wallet || 0;
+        const bWallet = teams[teamB]?.wallet || 0;
 
-            if (buyerWallet < tradeCash) {
-                alert("BUYER INSUFFICIENT FUNDS");
-                return;
-            }
+        // 1. Validate Cash
+        if (offerACash > 0 && aWallet < offerACash) return alert(`INSUFFICIENT FUNDS: ${teamA}`);
+        if (offerBCash > 0 && bWallet < offerBCash) return alert(`INSUFFICIENT FUNDS: ${teamB}`);
 
-            set(ref(db, `teams/${buyerId}/wallet`), buyerWallet - tradeCash);
-            set(ref(db, `teams/${sellerId}/wallet`), sellerWallet + tradeCash);
+        // 2. Validate Items
+        if (offerAItem) {
+            const count = teams[teamA]?.inventory?.[offerAItem.id]?.count || 0;
+            if (count < 1) return alert(`${teamA} does not own ${offerAItem.name}`);
+        }
+        if (offerBItem) {
+            const count = teams[teamB]?.inventory?.[offerBItem.id]?.count || 0;
+            if (count < 1) return alert(`${teamB} does not own ${offerBItem.name}`);
         }
 
-        // 2. Transfer Item
-        if (tradeItem) {
-            const sellerInv = teams[sellerId]?.inventory || {};
-            const sellerCount = sellerInv[tradeItem.id]?.count || 0;
+        // --- ALL CLEAR: EXECUTE TRADE ---
 
-            if (sellerCount < 1) {
-                alert("SELLER DOES NOT HAVE ITEM");
-                return;
-            }
-
-            // Deduct from Seller
-            set(ref(db, `teams/${sellerId}/inventory/${tradeItem.id}`), {
-                ...sellerInv[tradeItem.id],
-                count: sellerCount - 1
-            });
-
-            // Add to Buyer
-            const buyerInv = teams[buyerId]?.inventory || {};
-            const buyerCount = buyerInv[tradeItem.id]?.count || 0;
-
-            set(ref(db, `teams/${buyerId}/inventory/${tradeItem.id}`), {
-                id: tradeItem.id,
-                name: tradeItem.name,
-                icon: tradeItem.icon,
-                count: buyerCount + 1
-            });
+        // Transfer Cash A -> B
+        if (offerACash > 0) {
+            set(ref(db, `teams/${teamA}/wallet`), (teams[teamA]?.wallet || 0) - offerACash);
+            set(ref(db, `teams/${teamB}/wallet`), (teams[teamB]?.wallet || 0) + offerACash);
+        }
+        // Transfer Cash B -> A
+        if (offerBCash > 0) {
+            // Need fresh values in case A->B also happened
+            set(ref(db, `teams/${teamB}/wallet`), (teams[teamB]?.wallet || 0) - offerBCash + offerACash);
+            set(ref(db, `teams/${teamA}/wallet`), (teams[teamA]?.wallet || 0) + offerBCash - offerACash);
         }
 
-        alert("TRADE EXECUTED");
-        setTradeCash(0);
-        setTradeItem(null);
+        // Transfer Item A -> B
+        if (offerAItem) {
+            const aInv = teams[teamA]?.inventory || {};
+            set(ref(db, `teams/${teamA}/inventory/${offerAItem.id}`), { ...aInv[offerAItem.id], count: (aInv[offerAItem.id]?.count || 0) - 1 });
+
+            const bInv = teams[teamB]?.inventory || {};
+            set(ref(db, `teams/${teamB}/inventory/${offerAItem.id}`), { id: offerAItem.id, name: offerAItem.name, icon: offerAItem.icon, count: (bInv[offerAItem.id]?.count || 0) + 1 });
+        }
+
+        // Transfer Item B -> A
+        if (offerBItem) {
+            const bInv = teams[teamB]?.inventory || {};
+            set(ref(db, `teams/${teamB}/inventory/${offerBItem.id}`), { ...bInv[offerBItem.id], count: (bInv[offerBItem.id]?.count || 0) - 1 });
+
+            const aInv = teams[teamA]?.inventory || {};
+            set(ref(db, `teams/${teamA}/inventory/${offerBItem.id}`), { id: offerBItem.id, name: offerBItem.name, icon: offerBItem.icon, count: (aInv[offerBItem.id]?.count || 0) + 1 });
+        }
+
+        alert("EXCHANGE EXECUTED SUCCESSFULLY");
+
+        // Reset Terminal
+        setOfferACash(0);
+        setOfferAItem(null);
+        setOfferBCash(0);
+        setOfferBItem(null);
     };
 
     const handleRegisterTeam = async (e: React.FormEvent) => {
@@ -401,84 +424,135 @@ export const AdminDashboard: React.FC = () => {
                     ) : (
                         <>
                             <h2 className="flex items-center gap-2 text-2xl font-bold mb-6 text-blue-400 border-b border-gray-700 pb-2">
-                                🤝 TRADE TERMINAL // P2P
+                                🔄 EXCHANGE TERMINAL // P2P
                             </h2>
-                            <div className="grid grid-cols-3 gap-4">
-                                {/* BUYER */}
-                                <div className="bg-gray-900 p-4 rounded border border-blue-900">
-                                    <h3 className="text-blue-400 font-bold mb-2">BUYER (PAYS $$$)</h3>
+                            <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+
+                                {/* TEAM A */}
+                                <div className="md:col-span-2 bg-gray-900 p-5 rounded-xl border border-blue-900 shadow-lg relative">
+                                    <div className="absolute top-0 left-0 w-full h-1 bg-blue-500 rounded-t-xl"></div>
+                                    <h3 className="text-blue-400 font-bold mb-4 text-center tracking-wider">TEAM A</h3>
+
                                     <select
-                                        className="w-full bg-gray-800 p-2 rounded text-white mb-4"
-                                        onChange={(e) => setBuyerId(e.target.value)}
-                                        value={buyerId || ''}
+                                        className="w-full bg-gray-800 p-3 rounded text-white text-lg font-bold mb-6 text-center border border-gray-700 focus:border-blue-500 outline-none"
+                                        onChange={(e) => setTeamA(e.target.value)}
+                                        value={teamA || ''}
                                     >
-                                        <option value="">Select Buyer</option>
+                                        <option value="">-- SELECT TEAM --</option>
                                         {Object.keys(teams).map(id => <option key={id} value={id}>{id}</option>)}
                                     </select>
-                                    {buyerId && teams[buyerId] && (
-                                        <div className="text-center">
-                                            <div className="text-4xl">💰</div>
-                                            <div className="text-2xl font-mono text-yellow-400">{teams[buyerId].wallet} CR</div>
+
+                                    {teamA && teams[teamA] && (
+                                        <div className="space-y-4">
+                                            <div className="flex justify-between items-center text-sm">
+                                                <span className="text-gray-400">Current Balance:</span>
+                                                <span className="font-mono text-yellow-400 font-bold">{teams[teamA].wallet} CR</span>
+                                            </div>
+
+                                            <div className="bg-gray-800 p-4 rounded border border-gray-700">
+                                                <label className="block text-xs text-blue-400 font-bold mb-2 uppercase">Offers Cash</label>
+                                                <input
+                                                    type="number"
+                                                    value={offerACash}
+                                                    onChange={(e) => setOfferACash(Number(e.target.value))}
+                                                    className="w-full bg-gray-900 p-2 rounded text-white text-center font-mono border border-gray-600 focus:border-blue-500 outline-none"
+                                                    placeholder="0"
+                                                    min="0"
+                                                />
+                                            </div>
+
+                                            <div className="bg-gray-800 p-4 rounded border border-gray-700">
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <label className="text-xs text-blue-400 font-bold uppercase">Offers Item</label>
+                                                    {offerAItem && (
+                                                        <span className={`text-xs ${teams[teamA]?.inventory?.[offerAItem.id]?.count > 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                            Owns: {teams[teamA]?.inventory?.[offerAItem.id]?.count || 0}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <select
+                                                    className="w-full bg-gray-900 p-2 rounded text-white text-sm border border-gray-600 focus:border-blue-500 outline-none"
+                                                    value={offerAItem?.id || ''}
+                                                    onChange={(e) => {
+                                                        const item = itemsList.find(i => i.id === e.target.value);
+                                                        setOfferAItem(item || null);
+                                                    }}
+                                                >
+                                                    <option value="">-- NONE --</option>
+                                                    {itemsList.map(i => <option key={i.id} value={i.id}>{i.icon} {i.name}</option>)}
+                                                </select>
+                                            </div>
                                         </div>
                                     )}
                                 </div>
 
                                 {/* ACTION CENTER */}
-                                <div className="flex flex-col items-center justify-center gap-4">
-                                    <div className="text-gray-500 font-bold">TRANSFER</div>
-
-                                    <div className="w-full">
-                                        <label className="text-xs text-gray-400">Cash Amount</label>
-                                        <input
-                                            type="number"
-                                            value={tradeCash}
-                                            onChange={(e) => setTradeCash(Number(e.target.value))}
-                                            className="w-full bg-gray-700 p-2 rounded text-white text-center font-bold"
-                                        />
-                                    </div>
-
-                                    <div className="w-full">
-                                        <label className="text-xs text-gray-400">Item (From Seller)</label>
-                                        <select
-                                            className="w-full bg-gray-700 p-2 rounded text-white text-sm"
-                                            onChange={(e) => {
-                                                const item = itemsList.find(i => i.id === e.target.value);
-                                                setTradeItem(item || null);
-                                            }}
-                                        >
-                                            <option value="">None</option>
-                                            {itemsList.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-                                        </select>
-                                    </div>
-
-                                    <div className="text-2xl text-gray-600">➡️</div>
+                                <div className="flex flex-col items-center justify-center gap-6">
+                                    <div className="text-4xl animate-pulse text-blue-500 hidden md:block">⟷</div>
+                                    <div className="text-4xl animate-pulse text-blue-500 md:hidden">⇵</div>
 
                                     <button
                                         onClick={executeTrade}
-                                        disabled={!buyerId || !sellerId}
-                                        className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                                        disabled={!teamA || !teamB || teamA === teamB || (offerACash === 0 && !offerAItem && offerBCash === 0 && !offerBItem)}
+                                        className="w-full max-w-[120px] py-4 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg shadow-[0_0_15px_rgba(59,130,246,0.5)] disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none transition-all"
                                     >
-                                        CONFIRM TRADE
+                                        EXECUTE
                                     </button>
                                 </div>
 
-                                {/* SELLER */}
-                                <div className="bg-gray-900 p-4 rounded border border-green-900">
-                                    <h3 className="text-green-400 font-bold mb-2">SELLER (GIVES ITEM)</h3>
+                                {/* TEAM B */}
+                                <div className="md:col-span-2 bg-gray-900 p-5 rounded-xl border border-purple-900 shadow-lg relative">
+                                    <div className="absolute top-0 left-0 w-full h-1 bg-purple-500 rounded-t-xl"></div>
+                                    <h3 className="text-purple-400 font-bold mb-4 text-center tracking-wider">TEAM B</h3>
+
                                     <select
-                                        className="w-full bg-gray-800 p-2 rounded text-white mb-4"
-                                        onChange={(e) => setSellerId(e.target.value)}
-                                        value={sellerId || ''}
+                                        className="w-full bg-gray-800 p-3 rounded text-white text-lg font-bold mb-6 text-center border border-gray-700 focus:border-purple-500 outline-none"
+                                        onChange={(e) => setTeamB(e.target.value)}
+                                        value={teamB || ''}
                                     >
-                                        <option value="">Select Seller</option>
+                                        <option value="">-- SELECT TEAM --</option>
                                         {Object.keys(teams).map(id => <option key={id} value={id}>{id}</option>)}
                                     </select>
-                                    {sellerId && teams[sellerId] && (
-                                        <div className="text-center">
-                                            <div className="text-4xl">📦</div>
-                                            <div className="text-xs text-gray-400 mt-2">Has Item:</div>
-                                            <div className="font-bold text-white">
-                                                {tradeItem ? (teams[sellerId].inventory?.[tradeItem.id]?.count || 0) : '-'}
+
+                                    {teamB && teams[teamB] && (
+                                        <div className="space-y-4">
+                                            <div className="flex justify-between items-center text-sm">
+                                                <span className="text-gray-400">Current Balance:</span>
+                                                <span className="font-mono text-yellow-400 font-bold">{teams[teamB].wallet} CR</span>
+                                            </div>
+
+                                            <div className="bg-gray-800 p-4 rounded border border-gray-700">
+                                                <label className="block text-xs text-purple-400 font-bold mb-2 uppercase">Offers Cash</label>
+                                                <input
+                                                    type="number"
+                                                    value={offerBCash}
+                                                    onChange={(e) => setOfferBCash(Number(e.target.value))}
+                                                    className="w-full bg-gray-900 p-2 rounded text-white text-center font-mono border border-gray-600 focus:border-purple-500 outline-none"
+                                                    placeholder="0"
+                                                    min="0"
+                                                />
+                                            </div>
+
+                                            <div className="bg-gray-800 p-4 rounded border border-gray-700">
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <label className="text-xs text-purple-400 font-bold uppercase">Offers Item</label>
+                                                    {offerBItem && (
+                                                        <span className={`text-xs ${teams[teamB]?.inventory?.[offerBItem.id]?.count > 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                            Owns: {teams[teamB]?.inventory?.[offerBItem.id]?.count || 0}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <select
+                                                    className="w-full bg-gray-900 p-2 rounded text-white text-sm border border-gray-600 focus:border-purple-500 outline-none"
+                                                    value={offerBItem?.id || ''}
+                                                    onChange={(e) => {
+                                                        const item = itemsList.find(i => i.id === e.target.value);
+                                                        setOfferBItem(item || null);
+                                                    }}
+                                                >
+                                                    <option value="">-- NONE --</option>
+                                                    {itemsList.map(i => <option key={i.id} value={i.id}>{i.icon} {i.name}</option>)}
+                                                </select>
                                             </div>
                                         </div>
                                     )}
@@ -531,29 +605,37 @@ export const AdminDashboard: React.FC = () => {
                         </div>
                     </section>
 
-                    {/* Phase Control */}
+                    {/* App Access Control */}
                     <section className="bg-gray-800 p-6 rounded-xl border border-gray-700">
                         <h2 className="flex items-center gap-2 text-xl font-bold mb-6 text-white">
-                            <Unlock size={24} /> Phase Control
+                            <Unlock size={24} /> App Access Control
                         </h2>
                         <div className="space-y-3">
-                            {phases.map((p) => (
-                                <button
-                                    key={p.id}
-                                    onClick={() => unlockPhase(p.id)}
-                                    disabled={phase >= p.id}
-                                    className={`w-full flex items-center justify-between p-4 rounded-lg border transition-all ${phase >= p.id
-                                        ? 'bg-green-900/20 border-green-500/50 text-green-400 cursor-default'
-                                        : 'bg-gray-700 border-gray-600 hover:bg-gray-600 hover:border-white'
-                                        }`}
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-2xl">{p.icon}</span>
-                                        <span>{p.name}</span>
+                            {appsList.map((app) => {
+                                const isEnabled = appStates?.[app.id] ?? false;
+                                return (
+                                    <div key={app.id} className="w-full flex items-center justify-between p-4 rounded-lg border bg-gray-900 border-gray-700">
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-2xl">{app.icon}</span>
+                                            <span className="font-bold text-gray-300">{app.name}</span>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <button
+                                                onClick={() => toggleApp(app.id, true)}
+                                                className={`px-4 py-2 rounded text-xs font-bold transition-all ${isEnabled ? 'bg-green-600 text-white shadow-[0_0_10px_rgba(22,163,74,0.5)]' : 'bg-gray-800 text-gray-500 hover:bg-gray-700 hover:text-white'}`}
+                                            >
+                                                ENABLE
+                                            </button>
+                                            <button
+                                                onClick={() => toggleApp(app.id, false)}
+                                                className={`px-4 py-2 rounded text-xs font-bold transition-all ${!isEnabled ? 'bg-red-600 text-white shadow-[0_0_10px_rgba(220,38,38,0.5)]' : 'bg-gray-800 text-gray-500 hover:bg-gray-700 hover:text-white'}`}
+                                            >
+                                                DISABLE
+                                            </button>
+                                        </div>
                                     </div>
-                                    {phase >= p.id && <Shield size={16} />}
-                                </button>
-                            ))}
+                                );
+                            })}
                         </div>
                     </section>
 
@@ -564,10 +646,12 @@ export const AdminDashboard: React.FC = () => {
                         </h2>
 
                         <div className="grid grid-cols-2 gap-2 mb-4">
-                            <button onClick={() => addNotification('⚠️ MARKET CRASH: PRICES DROPPING 50%')} className="p-2 bg-red-900/50 border border-red-700 rounded text-xs text-red-400 hover:bg-red-900">📉 MARKET CRASH</button>
-                            <button onClick={() => addNotification('🚀 BULL RUN: PRICES SURGING')} className="p-2 bg-green-900/50 border border-green-700 rounded text-xs text-green-400 hover:bg-green-900">📈 BULL RUN</button>
-                            <button onClick={() => addNotification('👮 RAI: BLACK MARKET LOCKED')} className="p-2 bg-blue-900/50 border border-blue-700 rounded text-xs text-blue-400 hover:bg-blue-900">🚓 POLICE RAID</button>
-                            <button onClick={() => addNotification('🎁 SUPPLY DROP: FREE CRATES')} className="p-2 bg-purple-900/50 border border-purple-700 rounded text-xs text-purple-400 hover:bg-purple-900">🎁 SUPPLY DROP</button>
+                            <button onClick={() => triggerMarketUpdate(0.5, '📉 MARKET CRASH: PRICES DROPPING 50%')} className="p-2 bg-red-900/50 border border-red-700 rounded text-xs text-red-400 hover:bg-red-900">📉 MARKET CRASH</button>
+                            <button onClick={() => triggerMarketUpdate(2.0, '🚀 BULL RUN: PRICES SURGING 200%')} className="p-2 bg-green-900/50 border border-green-700 rounded text-xs text-green-400 hover:bg-green-900">📈 BULL RUN</button>
+                            <button onClick={() => triggerMarketUpdate(1.0, '⚖️ MARKET STABILIZED: Prices return to normal.')} className="col-span-2 p-2 bg-gray-900/50 border border-gray-700 rounded text-xs text-gray-400 hover:bg-gray-800">⚖️ NORMALIZE MARKET</button>
+
+                            <button onClick={() => addNotification('👮 SECURITY ALERT: LAW ENFORCEMENT RAID DETECTED. ALL TRADES SUSPENDED.')} className="p-2 bg-blue-900/50 border border-blue-700 rounded text-xs text-blue-400 hover:bg-blue-900">🚓 POLICE RAID</button>
+                            <button onClick={() => addNotification('🎁 SUPPLY DROP: EMERGENCY FUNDING/CRATES DELIVERED')} className="p-2 bg-purple-900/50 border border-purple-700 rounded text-xs text-purple-400 hover:bg-purple-900">🎁 SUPPLY DROP</button>
                         </div>
 
                         <form onSubmit={handleSendNotification} className="space-y-4">

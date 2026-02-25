@@ -29,16 +29,20 @@ export const Cam: React.FC = () => {
     return (
         <div className="h-full bg-black relative overflow-hidden flex flex-col">
             <div className="absolute inset-0 pointer-events-none z-10">
-                {/* Glitch Overlay */}
-                <div className="w-full h-full opacity-30 mix-blend-overlay bg-[url('https://media.giphy.com/media/oEI9uBYSzLpBK/giphy.gif')] bg-cover"></div>
-                <div className="absolute top-4 right-4 text-neon-green font-mono text-xs animate-pulse">REC ●</div>
+                {/* Clean QR Scanner Interface */}
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 border-2 border-white/30 rounded-2xl overflow-hidden shadow-[0_0_0_2000px_rgba(0,0,0,0.6)] box-border">
+                    {/* Corner accents */}
+                    <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-green-500 rounded-tl-xl mt-[-2px] ml-[-2px]"></div>
+                    <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-green-500 rounded-tr-xl mt-[-2px] mr-[-2px]"></div>
+                    <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-green-500 rounded-bl-xl mb-[-2px] ml-[-2px]"></div>
+                    <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-green-500 rounded-br-xl mb-[-2px] mr-[-2px]"></div>
 
-                {/* Target Reticle */}
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 border border-white/30">
-                    <div className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-white"></div>
-                    <div className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-white"></div>
-                    <div className="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-white"></div>
-                    <div className="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-white"></div>
+                    {/* Scanning Line */}
+                    <div className="w-full h-[2px] bg-green-500 shadow-[0_0_15px_#22c55e] animate-scanner"></div>
+                </div>
+
+                <div className="absolute bottom-32 w-full text-center">
+                    <p className="text-white font-medium text-sm drop-shadow-md">Align QR code within the frame</p>
                 </div>
             </div>
 

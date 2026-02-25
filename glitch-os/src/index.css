@@ -103,3 +103,22 @@ body {
     transform: translateY(100vh);
   }
 }
+
+@keyframes scanner {
+  0% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(16rem);
+  }
+
+  /* Matches h-64 exactly */
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.animate-scanner {
+  animation: scanner 2.5s ease-in-out infinite;
+}

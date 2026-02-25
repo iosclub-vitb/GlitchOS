@@ -1,12 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppIcon } from '../ui/AppIcon';
-import { Briefcase, Terminal, Shield, ShoppingCart, Camera, Settings, Mail, Map, CloudSun, CreditCard } from 'lucide-react';
+import { Briefcase, Terminal, Shield, ShoppingCart, Camera, Settings, Mail, Map, CloudSun, CreditCard, LogOut } from 'lucide-react';
 import { useGame } from '../../context/GameContext';
 
 export const HomeScreen: React.FC = () => {
     const navigate = useNavigate();
-    const { phase, notifications } = useGame();
+    const { appStates, notifications, logout } = useGame();
 
     const apps = [
         {
@@ -15,7 +15,7 @@ export const HomeScreen: React.FC = () => {
             icon: <Briefcase size={30} />,
             path: '/black-market',
             color: 'bg-gradient-to-br from-green-400 to-green-600',
-            locked: phase < 1
+            locked: appStates ? !appStates.market : false
         },
         {
             id: 'terminal',
@@ -23,7 +23,7 @@ export const HomeScreen: React.FC = () => {
             icon: <Terminal size={30} />,
             path: '/terminal',
             color: 'bg-gradient-to-br from-gray-700 to-gray-900',
-            locked: phase < 3
+            locked: appStates ? !appStates.terminal : true
         },
         {
             id: 'defense',
@@ -31,7 +31,7 @@ export const HomeScreen: React.FC = () => {
             icon: <Shield size={30} />,
             path: '/defense',
             color: 'bg-gradient-to-br from-blue-400 to-blue-600',
-            locked: phase < 4
+            locked: appStates ? !appStates.defense : true
         },
         {
             id: 'darkweb',
@@ -39,7 +39,7 @@ export const HomeScreen: React.FC = () => {
             icon: <ShoppingCart size={30} />,
             path: '/dark-web',
             color: 'bg-gradient-to-br from-purple-400 to-purple-600',
-            locked: false
+            locked: appStates ? !appStates.darkweb : false
         },
         {
             id: 'cam',
@@ -47,7 +47,7 @@ export const HomeScreen: React.FC = () => {
             icon: <Camera size={30} />,
             path: '/cam',
             color: 'bg-gradient-to-br from-zinc-400 to-zinc-500',
-            locked: false
+            locked: appStates ? !appStates.cam : false
         },
         {
             id: 'bank',
@@ -55,16 +55,17 @@ export const HomeScreen: React.FC = () => {
             icon: <CreditCard size={30} />,
             path: '/bank',
             color: 'bg-gradient-to-br from-blue-600 to-blue-800',
-            locked: false
+            locked: appStates ? !appStates.bank : false
         },
         // Filler Apps for Realism
         { id: 'mail', name: 'Mail', icon: <Mail size={28} />, path: '#', color: 'bg-blue-400', locked: false },
         { id: 'settings', name: 'Settings', icon: <Settings size={28} />, path: '#', color: 'bg-gray-400', locked: false },
         { id: 'maps', name: 'Maps', icon: <Map size={28} />, path: '#', color: 'bg-green-400', locked: false },
+        { id: 'logout', name: 'Logout', icon: <LogOut size={28} />, path: 'logout', color: 'bg-red-500', locked: false },
     ];
 
     return (
-        <div className="px-6 pt-4 min-h-full flex flex-col">
+        <div className="px-6 pt-14 pb-8 min-h-full flex flex-col overflow-y-auto custom-scrollbar">
 
             {/* WIDGETS AREA */}
             <div className="flex gap-4 mb-8 overflow-x-auto no-scrollbar snap-x">
@@ -97,7 +98,13 @@ export const HomeScreen: React.FC = () => {
                         isLocked={app.locked}
                         onClick={() => {
                             if (!app.locked && app.path !== '#') {
-                                navigate(app.path);
+                                if (app.id === 'logout') {
+                                    if (window.confirm("Are you sure you want to log out?")) {
+                                        logout();
+                                    }
+                                } else {
+                                    navigate(app.path);
+                                }
                             }
                         }}
                         notificationCount={app.id === 'market' ? notifications.filter(n => !n.read).length : 0}

@@ -12,6 +12,8 @@ interface GameState {
     notifications: Notification[];
     teamId: string;
     missionComplete: boolean;
+    marketState: { inflation: number };
+    appStates: Record<string, boolean>;
 }
 
 interface InventoryItem {
@@ -29,7 +31,7 @@ interface Notification {
 }
 
 interface GameContextType extends GameState {
-    unlockPhase: (phase: number) => void;
+    toggleApp: (appId: string, isEnabled: boolean) => void;
     addNotification: (message: string) => void;
     updateWallet: (amount: number) => void;
     addToInventory: (item: InventoryItem) => void;
@@ -50,7 +52,6 @@ export const useGame = () => {
 
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     // Initial State using Local Storage or Default
-    const [phase, setPhase] = useState(1);
     const [teamId, setTeamId] = useState(localStorage.getItem('glitch_team_id') || 'ALPHA_SQUAD_01');
 
     // Team Data State
@@ -63,17 +64,40 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [notifications, setNotifications] = useState<Notification[]>([
         { id: '1', message: 'Welcome to GlitchOS v17.0. Await instructions.', timestamp: Date.now(), read: false }
     ]);
+    const [marketState, setMarketState] = useState({ inflation: 1.0 });
+
+    const [appStates, setAppStates] = useState<Record<string, boolean>>({
+        market: true,
+        terminal: false,
+        defense: false,
+        darkweb: true,
+        cam: true,
+        bank: true
+    });
 
     // Simulate WebSocket / Firebase Subscription
     useEffect(() => {
         // Authenticate
         signInAnonymously(auth).catch((error) => console.error('Auth Error:', error));
 
-        // 1. System Phase Listener
-        const phaseRef = ref(db, 'system/phase');
-        const unsubscribePhase = onValue(phaseRef, (snapshot) => {
+        // App States Listener
+        const appsRef = ref(db, 'system/appStates');
+        const unsubscribeApps = onValue(appsRef, (snapshot) => {
             const data = snapshot.val();
-            if (data) setPhase(data);
+            if (data) {
+                setAppStates(prev => ({ ...prev, ...data }));
+            }
+        });
+
+        // Market State Listener
+        const marketRef = ref(db, 'system/market');
+        const unsubscribeMarket = onValue(marketRef, (snapshot) => {
+            const data = snapshot.val();
+            if (data && data.inflation !== undefined) {
+                setMarketState(data);
+            } else {
+                setMarketState({ inflation: 1.0 });
+            }
         });
 
         // 2. System Notifications Listener
@@ -119,15 +143,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
 
         return () => {
-            unsubscribePhase();
+            unsubscribeApps();
+            unsubscribeMarket();
             unsubscribeNotif();
             unsubscribeTeam();
         };
     }, [teamId]);
 
-    const unlockPhase = (newPhase: number) => {
-        set(ref(db, 'system/phase'), newPhase);
-        addNotification(`SYSTEM UPDATE: Phase ${newPhase} Unlocked.`);
+    const toggleApp = (appId: string, isEnabled: boolean) => {
+        set(ref(db, `system/appStates/${appId}`), isEnabled);
+        addNotification(`SYSTEM UPDATE: ${appId.toUpperCase()} App is now ${isEnabled ? 'ONLINE' : 'OFFLINE'}.`);
     };
 
     const addNotification = (message: string) => {
@@ -184,15 +209,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return (
         <GameContext.Provider value={{
-            phase,
+            phase: 1, // Legacy stub
+            appStates,
             inventory,
             wallet,
             blueprint,
             status,
             missionComplete,
             notifications,
+            marketState,
             teamId,
-            unlockPhase,
+            toggleApp,
             addNotification,
             updateWallet,
             addToInventory,

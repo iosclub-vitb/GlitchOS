@@ -94,7 +94,7 @@ export const MobileLayout: React.FC = () => {
                     </div>
 
                     {/* CONTENT AREA */}
-                    <div className="h-full pt-14 pb-8 overflow-y-auto custom-scrollbar relative z-30">
+                    <div className="absolute inset-0 z-30 overflow-hidden">
                         <Outlet />
                     </div>
 
